@@ -4,7 +4,7 @@
 
 # hinge-automation
 
-A Hinge helper that runs Hinge in the Android emulator on your Windows PC. It
+A Hinge helper that runs Hinge in the Android emulator on your Mac (or Windows PC). It
 scrolls each profile the way a person would, picks a photo and sends a like,
 with a comment from your own list, one written by a vision model, or none.
 By default it asks you before every like; an auto mode likes on its own up to a
@@ -12,12 +12,12 @@ daily cap. Drive it from the terminal or from a local web page that shows the
 phone screen live.
 
 ```text
-> uv run python tools\hinge.py run --cap 5
+> uv run python tools/hinge.py run --cap 5
 scanning profile...
 stopped here, 2 photo(s) on screen. like one? [y/n/q] y
 comment: 'okay i need the story behind this photo' - enter to keep, type a new one, or - for none:
 liking the on-screen photo: 'okay i need the story behind this photo'
-sent (1/5 today), saved to C:\src\hinge-automation\people\2026-09-28_231502
+sent (1/5 today), saved to ~/hinge-automation/people/2026-09-28_231502
 scanning profile...
 stopped here, 1 photo(s) on screen. like one? [y/n/q] q
 ```
@@ -36,7 +36,7 @@ stopped here, 1 photo(s) on screen. like one? [y/n/q] q
 - **Three comment sources.** A random line from [`prompts.txt`](prompts.txt), a
   comment a vision model writes about the chosen photo (`--model`), or no
   comment (`--no-comment`). In ask mode you can keep, rewrite or drop each one.
-- **Web front end.** `tools\ui.py` serves a local page with the live phone
+- **Web front end.** `tools/ui.py` serves a local page with the live phone
   screen, every setting, y/n/q keys, the comment editor, the run log and your
   comment list.
 - **Human-like input.** Taps and swipes go to the emulator's touchscreen device
@@ -55,8 +55,8 @@ stopped here, 1 photo(s) on screen. like one? [y/n/q] q
 
 The tool finds buttons from pixels, so it is tuned to one setup:
 
-- Windows 11
-- Android Studio emulator, **Medium Phone** (1080x2400), **API 35 Google Play** image
+- macOS 14+ on Apple Silicon (or Windows 11)
+- Android Studio emulator, **Medium Phone** (1080x2400), **API 35 Google Play** image (arm64-v8a on a Mac)
 - Hinge 10.4.0, English, light theme
 - Python 3.11+ with [uv](https://docs.astral.sh/uv/); Node.js 22.5+ for the MCP server
 - For vision comments: the `claude` CLI signed in, or an Anthropic or OpenAI API key
@@ -66,31 +66,36 @@ Other screens or Hinge versions may need re-tuning. See
 
 ## Quick start
 
-```powershell
+```bash
 git clone https://github.com/CandyButcher27/hinge-automation.git
 cd hinge-automation
-pip install uv
+brew install uv            # or: pip install uv
 uv sync
-copy .env.example .env     # optional: pick the vision model provider
+cp .env.example .env       # optional: pick the vision model provider
 
-.\run-hinge.ps1            # boot the emulator (create the AVD in Android Studio first)
-.\run-hinge.ps1 -Install   # first time: install Hinge from the Play Store, then sign in
+./run-hinge.sh             # boot the emulator (create the AVD in Android Studio first)
+./run-hinge.sh --install   # first time: install Hinge from the Play Store, then sign in
 
-uv run python tools\ui.py  # opens the web front end
+uv run python tools/ui.py  # opens the web front end
 ```
 
-Keep the emulator window open (it may sit behind other windows, but not minimized).
+On Windows use `.\run-hinge.ps1` and `.\run-hinge.ps1 -Install` instead.
+
+On macOS, give your terminal app **Screen & System Audio Recording** permission
+(System Settings > Privacy & Security) so the tools can read the emulator window.
+Keep the emulator window open (it may sit behind other windows, but not
+minimized or on another Space).
 Full steps are in [docs/getting-started.md](docs/getting-started.md).
 
 ## Usage
 
-```powershell
-uv run python tools\hinge.py run                      # ask mode, comment from prompts.txt
-uv run python tools\hinge.py run --model              # comment written by a vision model
-uv run python tools\hinge.py run --no-comment         # like without a message
-uv run python tools\hinge.py run --auto --cap 3       # like without asking, at most 3 today
-uv run python tools\hinge.py run --full               # scan the whole profile first
-uv run python tools\ui.py                             # the same, from a web page
+```bash
+uv run python tools/hinge.py run                      # ask mode, comment from prompts.txt
+uv run python tools/hinge.py run --model              # comment written by a vision model
+uv run python tools/hinge.py run --no-comment         # like without a message
+uv run python tools/hinge.py run --auto --cap 3       # like without asking, at most 3 today
+uv run python tools/hinge.py run --full               # scan the whole profile first
+uv run python tools/ui.py                             # the same, from a web page
 ```
 
 Each sent like saves the profile frames and a short record under `people/`,
@@ -107,7 +112,8 @@ which is gitignored. Details: [docs/usage.md](docs/usage.md).
 ├── pixi/               static landing page (index.html)
 ├── prompts.txt         your comment list
 ├── .env.example        provider, API keys, model and emulator settings
-├── run-hinge.ps1       emulator launcher
+├── run-hinge.sh        emulator launcher (macOS)
+├── run-hinge.ps1       emulator launcher (Windows)
 └── people/             local records of sent likes (gitignored)
 ```
 
@@ -127,9 +133,9 @@ which is gitignored. Details: [docs/usage.md](docs/usage.md).
 
 ## Tests
 
-```powershell
+```bash
 uv run pytest capture tools
-cd dating-assistant; npm test
+cd dating-assistant && npm test
 ```
 
 No test touches the network, a model or the emulator.

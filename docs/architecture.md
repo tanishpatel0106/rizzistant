@@ -8,7 +8,8 @@
 | `tools/ui.py`, `tools/ui.html` | Python, HTML | Local web front end: live screen, settings, y/n/q, comment editor, log |
 | `capture/hinge_capture.py` | Python | Window capture, `.env` loading, vision model calls, and the opener hotkey |
 | `dating-assistant/` | TypeScript | Local MCP server over the shared SQLite database |
-| `run-hinge.ps1` | PowerShell | Boots the emulator, sizes its window, installs Hinge, starts the hotkey |
+| `run-hinge.sh` | Bash | macOS: boots the emulator, installs Hinge, starts the hotkey |
+| `run-hinge.ps1` | PowerShell | Windows: boots the emulator, sizes its window, installs Hinge, starts the hotkey |
 | `prompts.txt` | text | Comment pool for likes |
 
 ```
@@ -43,12 +44,15 @@ frame is the same host-side window grab the tool uses.
 
 Hinge sets `FLAG_SECURE`, so `adb exec-out screencap` returns black frames and
 the UI exposes no text to `uiautomator`. The only source is the pixels of the
-emulator window on the Windows host.
+emulator window on the host.
 
-`screen()` finds the window titled `Android Emulator - <AVD>:<port>` and asks
-Windows to render its client area into memory (`PrintWindow` with
-`PW_RENDERFULLCONTENT`, in `window_png()`). That works while other windows cover
-the emulator; it fails only when the emulator is minimized. `frame()` scales every grab
+`screen()` finds the window titled `Android Emulator - <AVD>:<port>` and
+captures it in `window_png()`. On macOS it looks the window up with
+`CGWindowListCopyWindowInfo` and runs `screencapture -l <window id>`, trimming
+any title bar so the image keeps the phone's 1080:2400 shape. On Windows it
+asks Windows to render the client area into memory (`PrintWindow` with
+`PW_RENDERFULLCONTENT`). Both work while other windows cover the emulator; they
+fail when it is minimized (or, on macOS, on another Space). `frame()` scales every grab
 to 415x923 so all pixel checks work at one scale, whatever the window size.
 Device coordinates are frame coordinates times about 2.6 (`SX`, `SY`).
 
@@ -85,7 +89,7 @@ tool needs positions on the whole page, not just on screen.
 ## Sending input
 
 All input goes over a TCP connection to the emulator console, authenticated
-with `%USERPROFILE%\.emulator_console_auth_token`.
+with `~/.emulator_console_auth_token`.
 
 - Touches: `event send EV_ABS:ABS_MT_...` multi-touch events, positions scaled
   to the 0-32767 range, ending in `EV_SYN:0:0`.

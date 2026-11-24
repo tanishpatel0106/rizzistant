@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.12' and sys_platform == 'emscripten'",
@@ -89,6 +89,7 @@ dependencies = [
     { name = "openai" },
     { name = "pillow" },
     { name = "pynput" },
+    { name = "pyobjc-framework-quartz", marker = "sys_platform == 'darwin'" },
 ]
 
 [package.dev-dependencies]
@@ -103,6 +104,7 @@ requires-dist = [
     { name = "openai", specifier = ">=3.20.0" },
     { name = "pillow", specifier = ">=12.3.0" },
     { name = "pynput", specifier = ">=1.8.2" },
+    { name = "pyobjc-framework-quartz", marker = "sys_platform == 'darwin'", specifier = ">=10" },
 ]
 
 [package.metadata.requires-dev]

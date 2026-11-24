@@ -45,17 +45,26 @@ Set the provider with `--provider` or `HINGE_PROVIDER`.
 
 With the emulator from [getting-started.md](getting-started.md):
 
-```powershell
-.\run-hinge.ps1 -Capture   # listen for Ctrl+Alt+H, capture the emulator window
-.\run-hinge.ps1 -Once      # one capture, then exit
+```bash
+./run-hinge.sh --capture   # macOS: listen for Ctrl+Shift+H, capture the emulator window
+./run-hinge.sh --once      # one capture, then exit
 ```
+
+```powershell
+.\run-hinge.ps1 -Capture   # Windows: listen for Ctrl+Alt+H
+.\run-hinge.ps1 -Once
+```
+
+On macOS the hotkey needs **Accessibility** and **Input Monitoring** for your
+terminal app, and capture needs **Screen & System Audio Recording**. The
+comment goes to the clipboard with `pbcopy`.
 
 Or call the script directly:
 
 ```powershell
-uv run python capture\hinge_capture.py --window Medium_Phone
-uv run python capture\hinge_capture.py --list-windows
-uv run python capture\hinge_capture.py --image C:\path\to\profile.png
+uv run python capture/hinge_capture.py --window Medium_Phone
+uv run python capture/hinge_capture.py --list-windows
+uv run python capture/hinge_capture.py --image ~/Desktop/profile.png
 ```
 
 `--image` analyses a saved PNG instead of the screen. It is the cheapest way to
@@ -63,7 +72,7 @@ check that your provider works.
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `--hotkey` | `<ctrl>+<alt>+h` | pynput hotkey string |
+| `--hotkey` | `HINGE_HOTKEY`, else `<ctrl>+<shift>+h` (macOS) / `<ctrl>+<alt>+h` (Windows) | pynput hotkey string |
 | `--window` | `HINGE_WINDOW` | grab this window by title substring, tracked as it moves |
 | `--list-windows` | | print visible window titles and exit |
 | `--region` | `HINGE_REGION`, else whole monitor | `x,y,width,height`, fixed crop |
@@ -127,7 +136,7 @@ desktop over USB debugging:
 ```powershell
 winget install Genymobile.scrcpy
 scrcpy --window-title=hinge --stay-awake
-uv run python capture\hinge_capture.py --window hinge
+uv run python capture/hinge_capture.py --window hinge
 ```
 
 `tools/hinge.py` does not work with a mirrored phone. It needs the emulator

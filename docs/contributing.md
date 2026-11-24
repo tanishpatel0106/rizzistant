@@ -2,17 +2,17 @@
 
 ## Set up
 
-```powershell
+```bash
 pip install uv
 uv sync
-cd dating-assistant; npm install; cd ..
+cd dating-assistant && npm install; cd ..
 ```
 
 ## Tests
 
-```powershell
+```bash
 uv run pytest capture tools
-cd dating-assistant; npm test
+cd dating-assistant && npm test
 ```
 
 The `tools/` tests build synthetic profile pages from `tools/heart.png` and
@@ -39,8 +39,8 @@ the scroll mapping or anything in `run()` that decides what gets tapped.
 All positions are in the 415x923 frame unless marked device (1080x2400).
 
 1. Save a frame of each screen involved:
-   ```powershell
-   uv run python tools\hinge.py shot
+   ```bash
+   uv run python tools/hinge.py shot
    ```
 2. Open the saved PNG and measure the new positions.
 3. Update what moved in `tools/hinge.py`:

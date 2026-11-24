@@ -8,8 +8,8 @@ again.
 
 | Message | Likely cause | What to do |
 | --- | --- | --- |
-| `ConnectionRefusedError` on start | Emulator not running, or console on another port | Start it with `.\run-hinge.ps1`; set `HINGE_CONSOLE_PORT` if the serial is not `emulator-5554` |
-| `FileNotFoundError: ...emulator_console_auth_token` | Emulator never booted on this account | Boot it once with `.\run-hinge.ps1` |
+| `ConnectionRefusedError` on start | Emulator not running, or console on another port | Start it with `./run-hinge.sh` (Windows: `.\run-hinge.ps1`); set `HINGE_CONSOLE_PORT` if the serial is not `emulator-5554` |
+| `FileNotFoundError: ...emulator_console_auth_token` | Emulator never booted on this account | Boot it once with `./run-hinge.sh` |
 | `emulator console rejected an event` | Console refused a command | Restart the emulator |
 | `no photos found - is a profile on screen?` | Not on Discover, or the window is covered | Open Discover; move other windows off the emulator |
 | `no photo found on this profile` | Profile has only prompts and videos | Answer by hand, or skip it |
@@ -31,12 +31,16 @@ Restore the window; other windows may cover it, but it must not be minimized.
 
 | Symptom | Fix |
 | --- | --- |
-| Hinge renders fully black | Start the emulator with `-gpu swiftshader_indirect` (`run-hinge.ps1` does this) |
-| Emulator window opens off-screen or too tall | Run `.\run-hinge.ps1` again; it resizes and centres the window |
-| `run-hinge.ps1` fails with `NativeCommandError` about the adb daemon | Fixed in the script; if it returns, run `adb start-server` once by hand |
+| Hinge renders fully black | Start the emulator with `-gpu swiftshader_indirect` (`run-hinge.ps1` does this; on macOS run `HINGE_GPU=swiftshader_indirect ./run-hinge.sh`) |
+| macOS: `Screen Recording is not allowed for this process` | Grant it to your terminal app in System Settings > Privacy & Security > Screen & System Audio Recording, then restart that app |
+| macOS: `no window titled 'Android Emulator - ...'` | The emulator is running inside Android Studio's Running Devices panel. Close it there and boot with `./run-hinge.sh` |
+| macOS: `window ... is not on screen` | The emulator is minimized or on another Space; bring it to the current desktop |
+| macOS: the capture hotkey does nothing | Grant Accessibility and Input Monitoring to your terminal app |
+| Windows: emulator window opens off-screen or too tall | Run `.\run-hinge.ps1` again; it resizes and centres the window |
+| Windows: `run-hinge.ps1` fails with `NativeCommandError` about the adb daemon | Fixed in the script; if it returns, run `adb start-server` once by hand |
 | `adb exec-out screencap` returns black images | Expected: Hinge marks its screens secure. The tools read the host window instead |
-| `adb shell getevent /dev/input/...` prints usage from Git Bash | Git Bash rewrote the path. Prefix the command with `MSYS_NO_PATHCONV=1` |
-| Binary output from adb is corrupt | Run `adb exec-out` commands from Git Bash, not PowerShell |
+| Windows: `adb shell getevent /dev/input/...` prints usage from Git Bash | Git Bash rewrote the path. Prefix the command with `MSYS_NO_PATHCONV=1` |
+| Windows: binary output from adb is corrupt | Run `adb exec-out` commands from Git Bash, not PowerShell |
 
 ## Capture tool
 

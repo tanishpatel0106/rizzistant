@@ -7,7 +7,7 @@ setup it was tuned on. Other setups may work but are not tested.
 
 | Part | Supported | Why it matters |
 | --- | --- | --- |
-| OS | Windows 11 | Window capture and window placement use Win32 APIs |
+| OS | macOS 14+ (Apple Silicon) or Windows 11 | Window capture uses `screencapture` on macOS and Win32 on Windows |
 | Emulator | Android Studio emulator | Touch and typing go through its console on `127.0.0.1:5554` |
 | Device profile | Medium Phone, 1080x2400 | Coordinates and pixel checks assume this screen shape |
 | System image | API 35, Google Play | Hinge installs from the Play Store; no root needed |
@@ -25,10 +25,10 @@ mirrored phone; see [capture.md](capture.md).
 
 ## 1. Install the tools
 
-```powershell
+```bash
 git clone https://github.com/CandyButcher27/hinge-automation.git
 cd hinge-automation
-pip install uv
+brew install uv        # or: pip install uv
 uv sync
 ```
 
@@ -36,7 +36,7 @@ uv sync
 
 For the MCP server (optional):
 
-```powershell
+```bash
 cd dating-assistant
 npm install
 npm run build
@@ -48,31 +48,62 @@ cd ..
 1. Install [Android Studio](https://developer.android.com/studio).
 2. Open **Device Manager** and create a virtual device:
    - Hardware: **Medium Phone** (1080x2400)
-   - System image: **API 35**, with the **Google Play** label
+   - System image: **API 35**, with the **Google Play** label (on Apple Silicon
+     pick the **arm64-v8a** image)
 3. Name it `Medium_Phone_API_35` (the default name for that choice).
 
 If you use another name, pass it to both tools:
 
+```bash
+export HINGE_AVD=My_AVD_Name          # macOS; the launcher reads it too
+```
+
 ```powershell
-$env:HINGE_AVD = "My_AVD_Name"
+$env:HINGE_AVD = "My_AVD_Name"        # Windows
 .\run-hinge.ps1 -Avd My_AVD_Name
 ```
 
-`run-hinge.ps1` looks for the SDK in `%LOCALAPPDATA%\Android\Sdk`. Pass
-`-SdkRoot <path>` if yours is elsewhere.
+On macOS, `run-hinge.sh` looks for the SDK in `$ANDROID_HOME`, else
+`~/Library/Android/sdk`; pass `--sdk-root <path>` if yours is elsewhere. On
+Windows, `run-hinge.ps1` looks in `%LOCALAPPDATA%\Android\Sdk`; pass
+`-SdkRoot <path>`.
+
+Boot the emulator from the launcher, not from Android Studio's Device Manager.
+Recent Android Studio versions open emulators inside the IDE's **Running
+Devices** panel, which has no window of its own for the tools to read. If you
+do start it from the IDE, turn off **Settings > Tools > Emulator > Launch in
+the Running Devices tool window** first.
 
 ## 3. Boot it and install Hinge
 
+```bash
+./run-hinge.sh             # macOS: boots the emulator
+./run-hinge.sh --install   # first time only: opens the Play Store page for Hinge
+```
+
 ```powershell
-.\run-hinge.ps1            # boots the emulator and sizes its window to your screen
-.\run-hinge.ps1 -Install   # first time only: opens the Play Store page for Hinge
+.\run-hinge.ps1            # Windows: boots the emulator and sizes its window to your screen
+.\run-hinge.ps1 -Install
 ```
 
 Sign in to the Play Store in the emulator, tap **Install**, then open Hinge and
 sign in to your own account. Leave Hinge on the **Discover** tab.
 
-The emulator writes its console token to `%USERPROFILE%\.emulator_console_auth_token`
+The emulator writes its console token to `~/.emulator_console_auth_token`
 on first boot. `hinge.py` reads that file to connect.
+
+### macOS permissions
+
+The tools read the phone screen from the emulator window, so macOS must allow
+it. In **System Settings > Privacy & Security**, add the app you run the tools
+from (Terminal, iTerm, VS Code, ...):
+
+- **Screen & System Audio Recording**: required for `hinge.py`, `ui.py` and
+  the capture tool. Restart that app after granting it.
+- **Accessibility** and **Input Monitoring**: only for the capture hotkey.
+
+`uv run python capture/hinge_capture.py --list-windows` should then list
+`Android Emulator - Medium_Phone_API_35:5554`.
 
 ## 4. Add your comments and settings
 
@@ -86,9 +117,9 @@ To use an API instead, set `HINGE_PROVIDER` and the matching key there.
 
 ## 5. Run
 
-```powershell
-uv run python tools\ui.py                  # web front end
-uv run python tools\hinge.py run --cap 1   # or the terminal
+```bash
+uv run python tools/ui.py                  # web front end
+uv run python tools/hinge.py run --cap 1   # or the terminal
 ```
 
 Keep the emulator window open. Other windows may cover it, but do not minimize

@@ -152,7 +152,7 @@ def load_preferences(conn: sqlite3.Connection) -> str:
     return "\n".join(f"- {r['category']}: {r['value']}" for r in rows)
 
 
-def window_region(title: str) -> tuple[int, int, int, int]:
+def _window_region_win(title: str) -> tuple[int, int, int, int]:
     import ctypes
     from ctypes import wintypes
 
@@ -186,7 +186,7 @@ def window_region(title: str) -> tuple[int, int, int, int]:
     return (origin.x, origin.y, rect.right, rect.bottom)
 
 
-def list_windows() -> None:
+def _list_windows_win() -> None:
     import ctypes
     from ctypes import wintypes
 
@@ -206,7 +206,7 @@ def list_windows() -> None:
     user32.EnumWindows(visit, 0)
 
 
-def window_png(title: str) -> bytes:
+def _window_png_win(title: str) -> bytes:
     import ctypes
     from ctypes import wintypes
 
@@ -254,6 +254,97 @@ def window_png(title: str) -> bytes:
     out = io.BytesIO()
     Image.frombuffer("RGBA", (w, h), buf, "raw", "BGRA", 0, 1).convert("RGB").save(out, "PNG")
     return out.getvalue()
+
+
+MAC_PERMISSION = (
+    "Screen Recording is not allowed for this process. Grant it to the app you run this from "
+    "(Terminal, iTerm, VS Code...) in System Settings > Privacy & Security > Screen & System Audio Recording, "
+    "then restart that app."
+)
+
+
+def _mac_windows() -> list[tuple[int, str, bool]]:
+    import Quartz
+
+    if not Quartz.CGPreflightScreenCaptureAccess():
+        raise RuntimeError(MAC_PERMISSION)
+    infos = Quartz.CGWindowListCopyWindowInfo(
+        Quartz.kCGWindowListOptionAll | Quartz.kCGWindowListExcludeDesktopElements, Quartz.kCGNullWindowID
+    ) or []
+    found = []
+    for w in infos:
+        name = w.get("kCGWindowName") or ""
+        bounds = w.get("kCGWindowBounds") or {}
+        if name and w.get("kCGWindowLayer", 0) == 0 and bounds.get("Width", 0) >= 50 and bounds.get("Height", 0) >= 50:
+            found.append((int(w["kCGWindowNumber"]), name, bool(w.get("kCGWindowIsOnscreen"))))
+    return found
+
+
+def _mac_find(title: str, exact: bool) -> tuple[int, str]:
+    windows = _mac_windows()
+    want = title.lower()
+    matches = [w for w in windows if w[1] == title] or ([] if exact else [w for w in windows if want in w[1].lower()])
+    if not matches:
+        raise RuntimeError(f"no window titled {title!r} - is the emulator running? (--list-windows shows what is open)")
+    wid, name, onscreen = sorted(matches, key=lambda w: not w[2])[0]
+    if not onscreen:
+        raise RuntimeError(f"window {name!r} is not on screen - minimized or on another Space?")
+    return wid, name
+
+
+def _screencapture(wid: int, name: str):
+    """Return (RGB image, raw PNG bytes) of one window, read by the window server like the user sees it."""
+    from PIL import Image
+
+    fd, tmp = tempfile.mkstemp(suffix=".png")
+    os.close(fd)
+    try:
+        run = subprocess.run(["screencapture", "-x", "-o", "-t", "png", "-l", str(wid), tmp], capture_output=True, text=True)
+        data = Path(tmp).read_bytes()
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+    if run.returncode != 0 or not data:
+        raise RuntimeError(f"could not capture window {name!r}: {run.stderr.strip() or 'empty image'} ({MAC_PERMISSION})")
+    img = Image.open(io.BytesIO(data)).convert("RGB")
+    return img, data
+
+
+def _window_png_mac(title: str) -> bytes:
+    """Capture the emulator window, trimming any title bar so the image keeps the phone's 1080:2400 shape."""
+    img, data = _screencapture(*_mac_find(title, exact=False))
+    w, h = img.size
+    extra = h - round(w * 2400 / 1080)
+    if 0 < extra < 0.15 * h:
+        img = img.crop((0, extra, w, h))
+    out = io.BytesIO()
+    img.save(out, "PNG")
+    return out.getvalue()
+
+
+def _window_shot_mac(title: str) -> bytes:
+    return _screencapture(*_mac_find(title, exact=False))[1]
+
+
+def _window_shot_win(title: str) -> bytes:
+    return grab(_window_region_win(title), 0)
+
+
+def _list_windows_mac() -> None:
+    print("windows:")
+    for _, name, onscreen in _mac_windows():
+        print(f"  {name}" + ("" if onscreen else "  (not on screen)"))
+
+
+def _to_clipboard_mac(text: str) -> None:
+    subprocess.run(["pbcopy"], input=text.encode("utf-8"), check=True, env={**os.environ, "LANG": "en_US.UTF-8"})
+
+
+MAC = sys.platform == "darwin"
+window_png = _window_png_mac if MAC else _window_png_win
+window_shot = _window_shot_mac if MAC else _window_shot_win
+list_windows = _list_windows_mac if MAC else _list_windows_win
+to_clipboard = _to_clipboard_mac if MAC else _to_clipboard_win
+DEFAULT_HOTKEY = "<ctrl>+<shift>+h" if MAC else "<ctrl>+<alt>+h"
 
 
 def grab(region: tuple[int, int, int, int] | None, monitor: int) -> bytes:
@@ -484,7 +575,7 @@ def persist(conn: sqlite3.Connection, data: dict) -> tuple[int, bool]:
     return profile_id, seen_before
 
 
-def to_clipboard(text: str) -> None:
+def _to_clipboard_win(text: str) -> None:
     import ctypes
     from ctypes import wintypes
 
@@ -533,7 +624,7 @@ def run_once(
     if image:
         png = shrink(Path(image).read_bytes())
     else:
-        png = shrink(grab(window_region(window) if window else region, monitor))
+        png = shrink(window_shot(window) if window else grab(region, monitor))
     data = analyze(png, load_preferences(conn), provider)
     if not data.get("is_profile"):
         print("no profile on screen - nothing drafted")
@@ -564,7 +655,7 @@ def main() -> int:
     )
     ap.add_argument("--list-windows", action="store_true", help="print visible window titles and exit")
     ap.add_argument("--monitor", type=int, default=1, help="mss monitor index (0 = all)")
-    ap.add_argument("--hotkey", default="<ctrl>+<alt>+h")
+    ap.add_argument("--hotkey", default=os.environ.get("HINGE_HOTKEY", DEFAULT_HOTKEY))
     ap.add_argument("--delay", type=float, default=0.4, help="seconds to wait before grabbing")
     ap.add_argument(
         "--provider",

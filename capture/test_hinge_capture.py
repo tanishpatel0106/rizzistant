@@ -166,3 +166,40 @@ def test_load_env_fills_only_unset_variables(tmp_path, monkeypatch):
     assert os.environ["HINGE_PROVIDER"] == "shell"
     assert "HINGE_AVD" not in os.environ
     hc.load_env(tmp_path / "missing.env")
+
+
+WINDOWS = [
+    (11, "Terminal", True),
+    (22, "Android Emulator - Medium_Phone_API_35:5554", True),
+    (33, "Android Emulator - Other_AVD:5556", False),
+]
+
+
+def test_mac_find_prefers_exact_then_substring(monkeypatch):
+    monkeypatch.setattr(hc, "_mac_windows", lambda: WINDOWS)
+    assert hc._mac_find("Android Emulator - Medium_Phone_API_35:5554", exact=True)[0] == 22
+    assert hc._mac_find("medium_phone", exact=False)[0] == 22
+    with pytest.raises(RuntimeError, match="no window"):
+        hc._mac_find("medium_phone", exact=True)
+    with pytest.raises(RuntimeError, match="not on screen"):
+        hc._mac_find("Other_AVD", exact=False)
+
+
+def test_mac_capture_trims_a_title_bar_to_the_phone_shape(monkeypatch):
+    from io import BytesIO
+
+    from PIL import Image
+
+    monkeypatch.setattr(hc, "_mac_find", lambda title, exact: (22, title))
+    for size, want in (((830, 1844 + 56), (830, 1844)), ((830, 1844), (830, 1844))):
+        monkeypatch.setattr(hc, "_screencapture", lambda wid, name, size=size: (Image.new("RGB", size), b""))
+        assert Image.open(BytesIO(hc._window_png_mac("x"))).size == want
+
+
+@pytest.mark.skipif(not hc.MAC, reason="macOS only")
+def test_mac_clipboard_round_trip():
+    import subprocess
+
+    hc.to_clipboard("okay i need the story behind this photo — really")
+    assert subprocess.run(["pbpaste"], capture_output=True, env={**os.environ, "LANG": "en_US.UTF-8"}).stdout.decode() \
+        == "okay i need the story behind this photo — really"

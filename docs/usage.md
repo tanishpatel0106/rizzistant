@@ -6,9 +6,9 @@ not be minimized.
 
 ## The web front end
 
-```powershell
-uv run python tools\ui.py              # opens http://127.0.0.1:8765/ in your browser
-uv run python tools\ui.py --port 9000 --no-browser
+```bash
+uv run python tools/ui.py              # opens http://127.0.0.1:8765/ in your browser
+uv run python tools/ui.py --port 9000 --no-browser
 ```
 
 The page shows the phone screen live and every setting below. Press **Start**,
@@ -21,12 +21,12 @@ The server listens on 127.0.0.1 only.
 
 ## `run` in the terminal
 
-```powershell
-uv run python tools\hinge.py run                   # ask mode, comment from prompts.txt
-uv run python tools\hinge.py run --model           # comment written by a vision model
-uv run python tools\hinge.py run --no-comment      # no comment
-uv run python tools\hinge.py run --auto            # like without asking
-uv run python tools\hinge.py run --full --cap 3    # scan whole profiles, at most 3 likes today
+```bash
+uv run python tools/hinge.py run                   # ask mode, comment from prompts.txt
+uv run python tools/hinge.py run --model           # comment written by a vision model
+uv run python tools/hinge.py run --no-comment      # no comment
+uv run python tools/hinge.py run --auto            # like without asking
+uv run python tools/hinge.py run --full --cap 3    # scan whole profiles, at most 3 likes today
 ```
 
 For each profile, `run` scrolls back to the top, scrolls down through it, then
@@ -127,16 +127,16 @@ people/
 
 | Command | Effect |
 | --- | --- |
-| `shot` | Save the current emulator frame to `%TEMP%\hinge_last.png` and print its path |
+| `shot` | Save the current emulator frame to `hinge_last.png` in the temp folder and print its path |
 | `scroll <folder>` | Scroll the current profile to the end, saving numbered frames |
 | `like <heart_y> "<comment>"` | Tap the heart at device y, type the comment, stop before Send |
 | `tap <x> <y>` | Tap device coordinates (1080x2400), then save a frame |
 
 ## Tests
 
-```powershell
+```bash
 uv run pytest capture tools
-cd dating-assistant; npm test
+cd dating-assistant && npm test
 ```
 
 No test touches the network, a model or the emulator.
