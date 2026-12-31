@@ -63,7 +63,9 @@ Each scroll stroke (`stroke()` and `drag()`):
   constant speed.
 - Bows sideways by up to 30 px in an arc, as a thumb pivots.
 - Presses harder in the middle of the stroke than at its ends.
-- Sometimes rests on the glass for up to 8 samples before moving.
+- Sometimes rests on the glass for up to 8 samples before moving, and always
+  settles for 5-9 samples (about 0.1 s) before lifting. Lifting mid-motion
+  makes Android fling the page farther than the tool can track between frames.
 - Moves at a random 0.6-1.8 px per ms, with one sample about every 16 ms and
   ±20 % jitter on each interval.
 
@@ -106,7 +108,9 @@ stands in a random 4-12 s reading pause instead.
 - The comment is a random line from `prompts.txt`, a line a vision model writes
   about that photo (`--model`), or none (`--no-comment`).
 - The liked photo is random: any photo on screen in the default mode, or the
-  first, second or last in `--full` mode.
+  first, second or last in `--full` mode. With the solo rule (default) the
+  vision model must count exactly one person in it first, so group photos are
+  passed over and some profiles are skipped.
 - Videos and prompt cards are never liked.
 
 ## Volume
@@ -120,8 +124,9 @@ stands in a random 4-12 s reading pause instead.
 ## Screen reading
 
 - Hinge marks its screens secure (`FLAG_SECURE`), so in-device screenshots are
-  black. The tool does not try to disable that. It reads the emulator window
-  on the host instead, the same pixels you see.
+  black. The tool does not try to disable that. It reads the display on the
+  host instead, the same pixels you see: the emulator's own screenshot through
+  its console (`screenrecord screenshot`), or the emulator window if that fails.
 - The screenshot sent to the vision model for `--model` comments comes from the
   same host-side grab. Nothing inside the emulator takes it.
 - No `adb shell` command, accessibility service or UI dump runs while liking.

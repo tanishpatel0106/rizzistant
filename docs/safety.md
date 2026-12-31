@@ -24,8 +24,9 @@ account. The authors are not affiliated with Hinge or Match Group.
 - Tap Rose, Boost, HingeX, subscription or any purchase control. When the
   "Send a Rose instead?" sheet appears, it taps **Send Like anyway**.
 - Change your profile, settings or account.
-- Bypass Hinge's screen protection. Screenshots come from the emulator window
-  on your own screen.
+- Bypass Hinge's screen protection. Screenshots are the emulator's own copy of
+  the display it shows you on your computer (or its window), never taken
+  inside Android.
 
 Hinge's like button may be labelled "Send Priority Like". On the account used to
 build this tool that cost nothing. Check yours: if sending a like would spend

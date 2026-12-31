@@ -263,7 +263,7 @@ MAC_PERMISSION = (
 )
 
 
-def _mac_windows() -> list[tuple[int, str, bool]]:
+def _mac_windows() -> list[tuple[int, str, bool, tuple[int, int]]]:
     import Quartz
 
     if not Quartz.CGPreflightScreenCaptureAccess():
@@ -276,20 +276,21 @@ def _mac_windows() -> list[tuple[int, str, bool]]:
         name = w.get("kCGWindowName") or ""
         bounds = w.get("kCGWindowBounds") or {}
         if name and w.get("kCGWindowLayer", 0) == 0 and bounds.get("Width", 0) >= 50 and bounds.get("Height", 0) >= 50:
-            found.append((int(w["kCGWindowNumber"]), name, bool(w.get("kCGWindowIsOnscreen"))))
+            size = (int(bounds["Width"]), int(bounds["Height"]))
+            found.append((int(w["kCGWindowNumber"]), name, bool(w.get("kCGWindowIsOnscreen")), size))
     return found
 
 
-def _mac_find(title: str, exact: bool) -> tuple[int, str]:
+def _mac_find(title: str, exact: bool) -> tuple[int, str, tuple[int, int]]:
     windows = _mac_windows()
     want = title.lower()
     matches = [w for w in windows if w[1] == title] or ([] if exact else [w for w in windows if want in w[1].lower()])
     if not matches:
         raise RuntimeError(f"no window titled {title!r} - is the emulator running? (--list-windows shows what is open)")
-    wid, name, onscreen = sorted(matches, key=lambda w: not w[2])[0]
+    wid, name, onscreen, size = sorted(matches, key=lambda w: not w[2])[0]
     if not onscreen:
         raise RuntimeError(f"window {name!r} is not on screen - minimized or on another Space?")
-    return wid, name
+    return wid, name, size
 
 
 def _screencapture(wid: int, name: str):
@@ -310,8 +311,15 @@ def _screencapture(wid: int, name: str):
 
 
 def _window_png_mac(title: str) -> bytes:
-    """Capture the emulator window, trimming any title bar so the image keeps the phone's 1080:2400 shape."""
-    img, data = _screencapture(*_mac_find(title, exact=False))
+    """Capture the emulator's phone screen as a 1080:2400-shaped image.
+
+    screencapture -l also draws the emulator's attached side toolbar, so keep only the window's own
+    bounds (top-left, at the display's pixel scale), then trim the macOS title bar from the top.
+    """
+    wid, name, (pw, ph) = _mac_find(title, exact=False)
+    img, _ = _screencapture(wid, name)
+    scale = max(1, round(img.height / ph))
+    img = img.crop((0, 0, min(img.width, pw * scale), min(img.height, ph * scale)))
     w, h = img.size
     extra = h - round(w * 2400 / 1080)
     if 0 < extra < 0.15 * h:
@@ -322,7 +330,7 @@ def _window_png_mac(title: str) -> bytes:
 
 
 def _window_shot_mac(title: str) -> bytes:
-    return _screencapture(*_mac_find(title, exact=False))[1]
+    return _screencapture(*_mac_find(title, exact=False)[:2])[1]
 
 
 def _window_shot_win(title: str) -> bytes:
@@ -331,7 +339,7 @@ def _window_shot_win(title: str) -> bytes:
 
 def _list_windows_mac() -> None:
     print("windows:")
-    for _, name, onscreen in _mac_windows():
+    for _, name, onscreen, _ in _mac_windows():
         print(f"  {name}" + ("" if onscreen else "  (not on screen)"))
 
 
@@ -378,18 +386,40 @@ def shrink(png: bytes, max_edge: int = 1568) -> bytes:
 
 PROMPT = "Read this profile and write my opening comment."
 
-PHOTO_SYSTEM = """You see a screenshot of a dating profile. One photo has its like button circled in red. Write the short comment the user will send along with a like on that photo.
+PHOTO_SYSTEM = """You are helping the user send a like with a comment on Hinge. Your goal is to start a natural conversation, create intrigue, and make the recipient want to respond.
 
-- Comment on that photo only: something specific you can see in it (the place, what they are doing, the mood, an object).
-- Warm and light. Never comment on their body.
-- One sentence, under 90 characters. Lowercase is fine.
-- Plain ASCII only: no emoji, no curly quotes, no long dashes.
+You will receive a screenshot of a dating profile. Identify the photo whose bottom-right heart button is circled in red. Analyze ONLY that photo. Ignore all other photos and profile content.
+
+people:
+Count every real person visible in the selected photo, including background figures, partially visible people, people facing away, and people with covered faces. If uncertain whether someone is present, count them. Exclude animals, reflections of already-counted people, posters, paintings, and people displayed on screens.
+
+comment:
+Generate one short, personalized Hinge opening line based on the selected photo.
+Follow these rules:
+
+* Sound like a confident, socially intelligent person in their mid-20s, not an AI.
+* Be effortlessly charming, playful, and subtly flirtatious.
+* Reference a specific visual detail, activity, setting, object, or situation in the photo.
+* Create an opportunity for playful banter or an easy response.
+* Prefer witty observations, playful assumptions, light teasing, or situational humor over generic compliments.
+* Flirt when the context allows it, without sounding desperate, sexual, or overly forward.
+* Do not insult, judge, or comment on their body.
+* Do not invent details that are not visible.
+* Avoid generic questions, cheesy pickup lines, exaggerated compliments, and interview-style conversation.
+* Avoid phrases such as "love the vibe", "you look amazing", "this is giving", and "tell me about".
+* Do not force a joke or a question if a natural observation works better.
+* Use casual, conversational American English.
+* One sentence, strictly under 90 characters.
+* Plain ASCII only. No emojis, curly quotes, or long dashes.
+* Lowercase is acceptable and encouraged when it feels natural.
+
+Before responding, silently consider five possible comments and select the one that feels most natural, original, and likely to spark a conversation.
 """
-PHOTO_PROMPT = "Write the comment for the circled photo."
+PHOTO_PROMPT = "Count the people in the circled photo and write the comment for it."
 PHOTO_SCHEMA = {
     "type": "object",
-    "properties": {"comment": {"type": "string"}},
-    "required": ["comment"],
+    "properties": {"people": {"type": "integer"}, "comment": {"type": "string"}},
+    "required": ["people", "comment"],
     "additionalProperties": False,
 }
 
@@ -422,9 +452,20 @@ def unfence(text: str) -> str:
     return text.strip()
 
 
-def photo_comment(png: bytes, provider: str) -> str:
+def first_json(text: str) -> dict:
+    """The first JSON object in a reply, ignoring fences and any words before or after it."""
+    text = unfence(text)
+    start = text.find("{")
+    if start < 0:
+        raise RuntimeError(f"no JSON in the reply: {text[:200]!r}")
+    return json.JSONDecoder().raw_decode(text[start:])[0]
+
+
+def photo_look(png: bytes, provider: str) -> dict:
+    """The circled photo: {"people": how many are in it, "comment": a line to send with a like}."""
     fn = {"anthropic": analyze_anthropic, "openai": analyze_openai, "claude-cli": analyze_claude_cli}[provider]
-    return fn(png, PHOTO_SYSTEM, PHOTO_PROMPT, PHOTO_SCHEMA)["comment"]
+    r = fn(png, PHOTO_SYSTEM, PHOTO_PROMPT, PHOTO_SCHEMA)
+    return {"people": int(r["people"]), "comment": str(r.get("comment", ""))}
 
 
 def analyze_claude_cli(png: bytes, system: str, prompt_text: str = PROMPT, schema: dict = RESPONSE_SCHEMA) -> dict:
@@ -454,7 +495,7 @@ def analyze_claude_cli(png: bytes, system: str, prompt_text: str = PROMPT, schem
     payload = json.loads(run.stdout)
     if payload.get("is_error"):
         raise RuntimeError(f"claude cli failed: {payload.get('result')}")
-    return json.loads(unfence(payload["result"]))
+    return first_json(payload["result"])
 
 
 def analyze_anthropic(png: bytes, system: str, prompt_text: str = PROMPT, schema: dict = RESPONSE_SCHEMA) -> dict:

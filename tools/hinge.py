@@ -9,13 +9,14 @@ import shutil
 import socket
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageStat
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "capture"))
-from hinge_capture import photo_comment, resolve_provider, window_png
+from hinge_capture import photo_look, resolve_provider, window_png
 
 AVD = os.environ.get("HINGE_AVD", "Medium_Phone_API_35")
 PORT = int(os.environ.get("HINGE_CONSOLE_PORT", "5554"))
@@ -29,6 +30,7 @@ COMMENTS = Path(__file__).resolve().parents[1] / "prompts.txt"
 PEOPLE = Path(__file__).resolve().parents[1] / "people"
 LOG = PEOPLE / "likes.log"
 LAST = Path(tempfile.gettempdir(), "hinge_last.png")
+CAPTURE = os.environ.get("HINGE_CAPTURE", "console")  # console: the emulator's own screenshot; window: the host window
 
 
 class Stop(Exception):
@@ -99,6 +101,10 @@ def drag(x1, y1, x2, y2, dur):
         s = t**3 * (10 - 15 * t + 6 * t * t)
         pts.append((x1 + (x2 - x1) * s + bow * math.sin(math.pi * s), y1 + (y2 - y1) * s,
                     p * (0.75 + 0.25 * math.sin(math.pi * t)) + random.uniform(-15, 15)))
+    # Settle before lifting (about 0.1 s): a lift while the thumb is still moving makes Android fling
+    # the page, and a fling can scroll farther than two frames can be matched across.
+    pts += [(x2 + random.uniform(-1, 1), y2 + random.uniform(-1, 1), p * 0.75 + random.uniform(-15, 15))
+            for _ in range(random.randint(5, 9))]
     touch(pts, dur / n / 1000)
 
 
@@ -121,8 +127,62 @@ def flick(back_ok):
     return dist > 0
 
 
+_shots = threading.Lock()
+
+
+def _reply(c):
+    """Read one console reply: everything up to its closing OK or KO line."""
+    buf = b""
+    while not (buf.endswith(b"OK\r\n") or buf.endswith(b"OK\n") or re.search(rb"KO[^\n]*\n$", buf)):
+        chunk = c.recv(65536)
+        if not chunk:
+            raise RuntimeError("emulator console closed the connection")
+        buf += chunk
+    if re.search(rb"KO[^\n]*\n$", buf):
+        raise RuntimeError(f"emulator console: {buf.decode(errors='replace').strip().splitlines()[-1]}")
+    return buf
+
+
+@functools.cache
+def shot_console():
+    """A second console connection only for screenshots, so they never interleave with input events."""
+    c = socket.create_connection(("127.0.0.1", PORT), timeout=15)
+    _reply(c)
+    c.sendall(f"auth {(Path.home() / '.emulator_console_auth_token').read_text().strip()}\n".encode())
+    _reply(c)
+    return c
+
+
+def console_png():
+    """The emulator's own screenshot of its display (1080x2400).
+
+    Taken outside Android, so Hinge's FLAG_SECURE does not black it out, and it works whatever the
+    emulator window is doing: covered, on another desktop, minimized or a different size.
+    """
+    with _shots, tempfile.TemporaryDirectory() as d:
+        c = shot_console()
+        c.sendall(f"screenrecord screenshot {d}\n".encode())
+        _reply(c)
+        for _ in range(40):
+            files = list(Path(d).glob("*.png"))
+            if files:
+                return files[0].read_bytes()
+            time.sleep(0.05)
+    raise RuntimeError("the emulator took no screenshot")
+
+
 def screen():
-    return window_png(f"{WINDOW}:{PORT}")
+    if CAPTURE == "window":
+        return window_png(f"{WINDOW}:{PORT}")
+    try:
+        return console_png()
+    except (OSError, RuntimeError):
+        shot_console.cache_clear()
+        try:
+            return console_png()
+        except (OSError, RuntimeError):
+            shot_console.cache_clear()
+            return window_png(f"{WINDOW}:{PORT}")
 
 
 def frame(png):
@@ -228,19 +288,29 @@ def map_profile(views):
     return ys[-1], sorted(cy for cy, ok in seen if ok)
 
 
-def goto(cy, top, view):
+PHOTO_H = 342  # a photo's top edge is this far above its like button (frame px, Hinge 10.14)
+WHOLE = 70 + PHOTO_H  # a like button this low or lower has its whole photo below the header
+MAX_CHECKS = 4  # photos the vision model looks at per profile before giving up on it
+
+
+def seek(cy, top, view, lo=150):
+    """Scroll until the like button at page y `cy` is on screen between `lo` and 780: (y, top, view)."""
     for _ in range(20):
         want = cy - top
-        if 150 <= want <= 780:
+        if lo <= want <= 780:
             near = [y for y in visible(view) if abs(y - want) < 40]
             if near:
-                return near[0]
-        stroke(max(-300, min(300, want - 450)) * SY)
+                return near[0], top, view
+        stroke(max(-300, min(300, want - (lo + 780) // 2)) * SY)
         pause(0.9, 1.8)
         new = look()[1:]
         top += offset(view[1], new[1])
         view = new
     raise Stop("could not scroll to the chosen photo")
+
+
+def goto(cy, top, view):
+    return seek(cy, top, view)[0]
 
 
 def purple(px):
@@ -281,16 +351,38 @@ def profile_screen(im):
 
 
 def scroll(folder):
+    """Scroll one pass down the profile, saving each frame.
+
+    Returns (views, jumped). The pass ends when a downward flick no longer moves the page, or when the
+    page cannot be matched to the frame before (Hinge 10.14 jumps back to the top when flicked past
+    the end); then `jumped` is the view on screen now and the last saved frame is the profile's end.
+    """
     folder.mkdir(parents=True, exist_ok=True)
     views, forward = [], False
     for i in range(1, 41):
         png, *view = look()
-        if forward and unmoved(views[-1][1], view[1]):
-            break
+        if forward:
+            try:
+                if abs(offset(views[-1][1], view[1])) <= 2:
+                    break
+            except Stop:
+                return views, view
         (folder / f"{i:02}.png").write_bytes(png)
         views.append(view)
         forward = flick(i > 1)
-    return views
+    return views, None
+
+
+def survey(folder):
+    """Map the whole profile: (position of the view on screen, photo heart positions, view on screen)."""
+    views, jumped = scroll(folder)
+    top, photos = map_profile(views)
+    if jumped is None:
+        return top, photos, views[-1]
+    try:
+        return offset(views[0][1], jumped[1]), photos, jumped
+    except Stop:
+        raise Stop("the profile jumped somewhere unexpected after its end")
 
 
 def wander(folder):
@@ -389,9 +481,9 @@ def liked_today():
     return sum(line.startswith(today) for line in LOG.read_text().splitlines()) if LOG.exists() else 0
 
 
-def edit_comment(comment, ask, say):
+def edit_comment(comment, ask, say, origin="your list"):
     while True:
-        typed = ask(f"comment: {comment!r} - enter to keep, type a new one, or - for none: ").strip()
+        typed = ask(f"comment ({origin}): {comment!r} - enter to keep, type a new one, or - for none: ").strip()
         if not typed:
             return comment
         if typed == "-":
@@ -408,29 +500,91 @@ def ascii_text(text):
     return text if text.isprintable() else ""
 
 
-def model_comment(hy, provider, say):
+def look_at(hy, provider, say):
+    """Ask the vision model about the photo whose like button is at frame y `hy`.
+
+    Returns {"people": n, "comment": text or None}, or None when the call failed."""
     im = frame(screen())
     ImageDraw.Draw(im).ellipse((330, hy - 30, 390, hy + 30), outline=(255, 0, 0), width=4)
     buf = io.BytesIO()
     im.save(buf, "PNG")
     try:
-        return ascii_text(photo_comment(buf.getvalue(), provider)) or None
+        seen = photo_look(buf.getvalue(), provider)
+        return {"people": int(seen["people"]), "comment": ascii_text(seen.get("comment") or "") or None}
     except Exception as e:
-        say(f"vision model failed ({e}); using a line from prompts.txt")
+        say(f"vision model failed ({e})")
         return None
 
 
-def run(cap, source, full, auto=False, provider="auto", ask=input, say=print, stopped=lambda: False):
+def model_comment(hy, provider, say):
+    seen = look_at(hy, provider, say)
+    return seen and seen["comment"]
+
+
+def candidates(photos):
+    """Photos to try, as (label, page y): first, second and last in random order, then the rest."""
+    names = {len(photos) - 1: "last", 0: "first"}
+    if len(photos) > 2:
+        names[1] = "second"
+    named = random.sample(sorted(names), len(names))
+    rest = [i for i in range(len(photos)) if i not in names]
+    return [(names.get(i, f"photo {i + 1}"), photos[i]) for i in named + random.sample(rest, len(rest))]
+
+
+def solo_photo(tmp, scan, here, provider, say, stopped):
+    """Find a photo with nobody in it but them.
+
+    `scan` is survey()'s (top, photos, view) in whole-profile mode, else None and `here` holds the like
+    buttons on screen. Returns (label, frame y, comment or None), or None when none of the photos
+    checked qualifies (or Stop was pressed). Raises Stop when the model cannot be asked."""
+    checks = 0
+
+    def check(label, hy):
+        nonlocal checks
+        checks += 1
+        seen = look_at(hy, provider, say)
+        if seen is None:
+            raise Stop("could not check who is in the photo - nothing was sent")
+        n = seen["people"]
+        say(f"{label} photo: {n} {'person' if n == 1 else 'people'}" + ("" if n == 1 else " - not this one"))
+        return seen if n == 1 else None
+
+    if scan is None:
+        for hy in random.sample(here, len(here)):
+            if hy >= WHOLE and not stopped():
+                if seen := check("on-screen", hy):
+                    return "on-screen", hy, seen["comment"]
+        if stopped():
+            return None
+        say("no photo with just them on screen - scanning the whole profile")
+        rewind()
+        scan = survey(tmp / "whole")
+    top, photos, view = scan
+    for label, cy in candidates(photos):
+        if checks >= MAX_CHECKS or stopped():
+            break
+        hy, top, view = seek(cy, top, view, WHOLE)
+        if seen := check(label, hy):
+            return label, hy, seen["comment"]
+    return None
+
+
+def run(cap, source, full, auto=False, provider="auto", ask=input, say=print, stopped=lambda: False, fallback=True,
+        solo=False):
     comments = [line.strip() for line in COMMENTS.read_text().splitlines() if line.strip()]
     for c in comments:
         if not (c.isascii() and c.isprintable()):
             raise Stop(f"comment {c!r} is not printable ASCII")
-    if source == "model":
+    if source == "model" or solo:
         try:
             provider = resolve_provider(provider)
         except RuntimeError as e:
             raise Stop(str(e))
-        say(f"comments from the vision model ({provider})")
+    if source == "model":
+        say(f"comments from the vision model ({provider}); if it fails: "
+            + ("use a line from prompts.txt" if fallback else "stop without sending"))
+    if solo:
+        say(f"photos: only ones with just them in it, checked by the vision model ({provider})")
     while not stopped():
         if liked_today() >= cap:
             say(f"daily cap of {cap} likes reached")
@@ -439,8 +593,7 @@ def run(cap, source, full, auto=False, provider="auto", ask=input, say=print, st
         say("scanning profile...")
         rewind()
         if full:
-            views = scroll(tmp)
-            top, photos = map_profile(views)
+            top, photos, view = survey(tmp)
             if not photos:
                 shutil.rmtree(tmp)
                 raise Stop("no photos found - is a profile on screen?")
@@ -448,6 +601,10 @@ def run(cap, source, full, auto=False, provider="auto", ask=input, say=print, st
         else:
             here = wander(tmp)
             question = f"stopped here, {len(here)} photo(s) on screen. like one?"
+        if stopped():
+            shutil.rmtree(tmp)
+            say("stopped during the scan - nothing was sent")
+            return
         ans = ""
         if auto:
             say(f"{question} auto: yes")
@@ -464,19 +621,56 @@ def run(cap, source, full, auto=False, provider="auto", ask=input, say=print, st
             pause(2, 6)
             continue
         comment = None if source == "none" else random.choice(comments)
-        if full:
+        origin = "your list"
+        if solo:
+            found = solo_photo(tmp, (top, photos, view) if full else None, None if full else here, provider, say,
+                               stopped)
+            if stopped():
+                shutil.rmtree(tmp)
+                say("stopped while checking photos - nothing was sent")
+                return
+            if found is None:
+                shutil.rmtree(tmp)
+                say("no photo with just them among the ones checked - skipping this profile")
+                skip()
+                pause(2, 6)
+                continue
+            which, hy, written = found
+        elif full:
             which = random.choice(["first", "second", "last"] if len(photos) > 2 else ["first", "last"])
-            hy = goto(photos[{"first": 0, "second": 1, "last": -1}[which]], top, views[-1])
+            hy = goto(photos[{"first": 0, "second": 1, "last": -1}[which]], top, view)
         else:
             which, hy = "on-screen", random.choice(here)
         if source == "model":
-            comment = model_comment(hy, provider, say) or comment
+            if not solo:
+                written = model_comment(hy, provider, say)
+            if written:
+                comment, origin = written, "AI"
+            elif not fallback:
+                shutil.rmtree(tmp)
+                raise Stop("the vision model wrote no comment and list fallback is off - nothing was sent")
+            else:
+                origin = "your list - AI failed"
+                say("using a line from prompts.txt instead")
         if comment and not auto:
-            comment = edit_comment(comment, ask, say)
-        say(f"liking the {which} photo: {comment or 'no comment'!r}")
-        rose = send_like(open_sheet(hy, comment))
+            kept = comment
+            comment = edit_comment(comment, ask, say, origin)
+            if comment and comment != kept:
+                origin = "typed by you"
+        if stopped():
+            # Stop while the comment was being edited: its answer is not a comment. Nothing was tapped yet.
+            shutil.rmtree(tmp)
+            say("stopped before liking - nothing was sent")
+            return
+        say(f"liking the {which} photo: {comment or 'no comment'!r}" + (f" ({origin})" if comment else ""))
+        py = open_sheet(hy, comment)
+        if stopped():
+            shutil.rmtree(tmp)
+            say("stopped before tapping Send - the like sheet is open with nothing sent; close it by hand")
+            return
+        rose = send_like(py)
         ts = time.strftime("%Y-%m-%d %H:%M:%S")
-        said = f'comment: "{comment}"' if comment else "no comment"
+        said = f'comment ({origin}): "{comment}"' if comment else "no comment"
         folder = PEOPLE / time.strftime("%Y-%m-%d_%H%M%S")
         shutil.move(tmp, folder)
         (folder / "profile.md").write_text(
@@ -506,9 +700,12 @@ def main():
     words = s.add_mutually_exclusive_group()
     words.add_argument("--no-comment", action="store_true")
     words.add_argument("--model", action="store_true")
+    s.add_argument("--no-fallback", action="store_true", help="with --model: stop instead of using a prompts.txt line when the model fails")
     s.add_argument("--provider", choices=["auto", "anthropic", "openai", "claude-cli"], default=os.environ.get("HINGE_PROVIDER", "auto"))
     s.add_argument("--full", action="store_true")
     s.add_argument("--auto", action="store_true")
+    s.add_argument("--any-photo", action="store_true",
+                   help="like any photo; by default the vision model checks it has only them in it, no one else")
     a = p.parse_args()
 
     try:
@@ -522,7 +719,8 @@ def main():
             shot()
         elif a.cmd == "run":
             source = "none" if a.no_comment else "model" if a.model else "list"
-            run(a.cap, source, a.full, a.auto, a.provider, say=functools.partial(print, flush=True))
+            run(a.cap, source, a.full, a.auto, a.provider, say=functools.partial(print, flush=True), fallback=not a.no_fallback,
+                solo=not a.any_photo)
         else:
             tap(a.x, a.y)
             shot()

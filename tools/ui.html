@@ -256,7 +256,7 @@
   <div class="phone">
     <div class="screenbox" id="screenbox">
       <img id="screen" alt="Live view of the emulator screen">
-      <div class="off"><p>Emulator window not found.<br>Start it with <span style="white-space: nowrap">.\run-hinge.ps1</span></p></div>
+      <div class="off"><p id="offmsg">Waiting for the emulator...</p></div>
       <div class="sheen"></div>
     </div>
   </div>
@@ -291,6 +291,9 @@
     <p class="warn" id="auto-note"></p>
     <div class="row"><span>Comment</span>
       <div class="seg" data-key="source"><button data-value="none">None</button><button data-value="list">From my list</button><button data-value="model">Vision model</button></div>
+    </div>
+    <div class="row" id="fallback-row"><span>If AI fails</span>
+      <div class="seg" data-key="fallback"><button data-value="true">Use my list</button><button data-value="false">Stop</button></div>
     </div>
     <div class="row"><span>Scroll</span>
       <div class="seg" data-key="full"><button data-value="false">Random depth</button><button data-value="true">Whole profile</button></div>
@@ -365,7 +368,7 @@ document.addEventListener("visibilitychange", () => {
 });
 if (!reduced) requestAnimationFrame(frame);
 
-const settings = { auto: "false", source: "list", full: "false" };
+const settings = { auto: "false", source: "model", full: "false", fallback: "false" };
 try { Object.assign(settings, JSON.parse(localStorage.getItem("hinge-settings") || "{}")); } catch (e) {}
 try { $("cap").value = localStorage.getItem("hinge-cap") || 5; } catch (e) {}
 let running = false, pending = null, suggestion = "", today = 0, cap = 5, lastLine = "", screenUp = false;
@@ -378,6 +381,7 @@ function paintSettings() {
     });
   });
   $("cap").disabled = running;
+  $("fallback-row").style.display = settings.source === "model" ? "" : "none";
   $("auto-note").textContent = settings.auto === "true" ? "Auto likes every profile it scans until the daily cap, without asking." : "";
   const c = Number($("cap").value) || 0;
   $("cap-note").textContent = !running && today >= c ? `Already ${today} today. Raise the cap above ${today} to like more.` : "";
@@ -412,6 +416,7 @@ $("go").addEventListener("click", () => {
     auto: settings.auto === "true",
     full: settings.full === "true",
     source: settings.source,
+    fallback: settings.fallback === "true",
     provider: "auto",
   });
 });
@@ -439,6 +444,8 @@ $("comment-text").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("send").click(); }
 });
 
+const ORIGIN = (o) => o === "AI" ? "written by AI" : o && o.includes("AI failed") ? "from your list (AI failed)" : "from your list";
+
 let shown = "";
 function render() {
   const decide = !!pending && pending.kind === "decide";
@@ -452,7 +459,7 @@ function render() {
     $("comment-text").focus();
   }
   shown = key;
-  if (writing) $("lbl").textContent = "Tonight's line";
+  if (writing) $("lbl").textContent = "Tonight's line \u00b7 " + ORIGIN(pending.origin);
   else if (decide) { $("lbl").textContent = "Like this one?"; $("line").textContent = pending.question; }
   else if (running) { $("lbl").textContent = "Scrolling"; $("line").textContent = lastLine.replace(/^\S+\s+/, ""); }
   else {
@@ -487,11 +494,31 @@ async function poll() {
   setTimeout(poll, 700);
 }
 
-function refreshScreen() {
-  const img = new Image();
-  img.onload = () => { $("screen").src = img.src; screenUp = true; $("screenbox").classList.add("live"); setTimeout(refreshScreen, 1000); };
-  img.onerror = () => { screenUp = false; $("screenbox").classList.remove("live"); setTimeout(refreshScreen, 3000); };
-  img.src = "/frame.png?t=" + Date.now();
+const SCREEN_HINT = navigator.platform.startsWith("Mac")
+  ? "Is the emulator running? Boot it with ./run-hinge.sh."
+  : "Is the emulator running? Start it with .\\run-hinge.ps1.";
+
+async function refreshScreen() {
+  let shown = null;
+  try {
+    const r = await fetch("/frame.png?t=" + Date.now(), { cache: "no-store" });
+    if (r.ok) {
+      const old = $("screen").src;
+      $("screen").src = URL.createObjectURL(await r.blob());
+      if (old.startsWith("blob:")) URL.revokeObjectURL(old);
+      screenUp = true;
+      $("screenbox").classList.add("live");
+      setTimeout(refreshScreen, 1000);
+      return;
+    }
+    shown = (await r.json()).error;
+  } catch (e) {
+    shown = "The hinge ui server is not responding.";
+  }
+  screenUp = false;
+  $("screenbox").classList.remove("live");
+  $("offmsg").textContent = `Can't read the emulator (${shown || "unknown error"}). ${SCREEN_HINT}`;
+  setTimeout(refreshScreen, 3000);
 }
 
 fetch("/prompts").then((r) => r.json()).then((p) => { $("prompts").value = p.text; });

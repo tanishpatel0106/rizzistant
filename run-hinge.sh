@@ -11,9 +11,10 @@ MODE=""
 
 usage() {
     cat <<EOF
-usage: ./run-hinge.sh [--install | --capture | --once] [--avd NAME] [--window TITLE] [--hotkey KEYS] [--sdk-root PATH]
+usage: ./run-hinge.sh [--setup | --install | --capture | --once] [--avd NAME] [--window TITLE] [--hotkey KEYS] [--sdk-root PATH]
 
   (no flag)   boot the emulator
+  --setup     first time, without Android Studio: download the SDK pieces and create the AVD
   --install   open the Play Store page for Hinge (first time)
   --capture   start the screenshot -> comment hotkey ($HOTKEY)
   --once      one capture, then exit
@@ -22,7 +23,7 @@ EOF
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --install|--capture|--once) MODE="${1#--}"; shift ;;
+        --setup|--install|--capture|--once) MODE="${1#--}"; shift ;;
         --avd) AVD="$2"; shift 2 ;;
         --window) WINDOW="$2"; shift 2 ;;
         --hotkey) HOTKEY="$2"; shift 2 ;;
@@ -40,9 +41,63 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 ADB="$SDK_ROOT/platform-tools/adb"
 EMULATOR="$SDK_ROOT/emulator/emulator"
 PY="$ROOT/.venv/bin/python"
+export ANDROID_HOME="$SDK_ROOT" ANDROID_SDK_ROOT="$SDK_ROOT"
+
+set_cfg() { # set_cfg FILE KEY VALUE: replace or add one key in an AVD config.ini
+    local key="${2//./\\.}"
+    sed -i '' "/^$key=/d" "$1"
+    printf '%s=%s\n' "$2" "$3" >>"$1"
+}
+
+# First-time setup without Android Studio: needs `brew install --cask temurin android-commandlinetools`.
+setup() {
+    local arch img device avdm cfg
+    command -v sdkmanager >/dev/null ||
+        fail "sdkmanager not found. Install the command-line tools first: brew install --cask temurin android-commandlinetools"
+    /usr/libexec/java_home >/dev/null 2>&1 || fail "no Java found. Install it with: brew install --cask temurin"
+    case "$(uname -m)" in arm64) arch="arm64-v8a" ;; *) arch="x86_64" ;; esac
+    img="system-images;android-35;google_apis_playstore;$arch"
+
+    mkdir -p "$SDK_ROOT"
+    info "accept Google's SDK licences (answer y at each prompt)..."
+    sdkmanager --sdk_root="$SDK_ROOT" --licenses
+    info "downloading adb, the emulator and the API 35 Play Store image into $SDK_ROOT (about 2 GB, one time)..."
+    sdkmanager --sdk_root="$SDK_ROOT" "platform-tools" "emulator" "cmdline-tools;latest" "$img"
+
+    cfg="${ANDROID_AVD_HOME:-$HOME/.android/avd}/$AVD.avd/config.ini"
+    if "$SDK_ROOT/emulator/emulator" -list-avds 2>/dev/null | grep -qx "$AVD"; then
+        ok "AVD '$AVD' already exists."
+    else
+        # Use the avdmanager inside the SDK: the Homebrew copy cannot always find system images there.
+        avdm="$SDK_ROOT/cmdline-tools/latest/bin/avdmanager"
+        if "$avdm" list device -c 2>/dev/null | grep -qx "medium_phone"; then device="medium_phone"; else device="pixel_6"; fi
+        info "creating AVD '$AVD' ($device, $arch)..."
+        echo no | "$avdm" create avd -n "$AVD" -k "$img" -d "$device"
+        [[ -f "$cfg" ]] || fail "avdmanager finished but $cfg is missing"
+        if [[ "$device" != "medium_phone" ]]; then
+            # pixel_6 is already 1080x2400 at 420 dpi; pin it so the tool's coordinates hold.
+            set_cfg "$cfg" hw.lcd.width 1080
+            set_cfg "$cfg" hw.lcd.height 2400
+            set_cfg "$cfg" hw.lcd.density 420
+        fi
+    fi
+    # avdmanager leaves these off; Android Studio turns them on. Without them the Mac keyboard
+    # does not type into the emulator and the image is not treated as a Play Store image.
+    if [[ -f "$cfg" ]]; then
+        set_cfg "$cfg" hw.keyboard yes
+        set_cfg "$cfg" PlayStore.enabled true
+    fi
+    ok "setup done. If the emulator is running, close its window and boot it again so the settings apply. Next: ./run-hinge.sh to boot it, then ./run-hinge.sh --install for Hinge."
+    echo "Tip: add  export ANDROID_HOME=\"$SDK_ROOT\"  to ~/.zshrc so adb and emulator are easy to find."
+}
+
+if [[ "$MODE" == "setup" ]]; then
+    setup
+    exit 0
+fi
 
 for p in "$ADB" "$EMULATOR"; do
-    [[ -x "$p" ]] || fail "not found: $p (install Android Studio, or pass --sdk-root / set ANDROID_HOME)"
+    [[ -x "$p" ]] || fail "not found: $p (run ./run-hinge.sh --setup, or pass --sdk-root / set ANDROID_HOME)"
 done
 
 "$ADB" start-server >/dev/null 2>&1 || true

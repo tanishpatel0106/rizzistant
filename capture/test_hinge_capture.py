@@ -169,9 +169,9 @@ def test_load_env_fills_only_unset_variables(tmp_path, monkeypatch):
 
 
 WINDOWS = [
-    (11, "Terminal", True),
-    (22, "Android Emulator - Medium_Phone_API_35:5554", True),
-    (33, "Android Emulator - Other_AVD:5556", False),
+    (11, "Terminal", True, (800, 600)),
+    (22, "Android Emulator - Medium_Phone_API_35:5554", True, (388, 891)),
+    (33, "Android Emulator - Other_AVD:5556", False, (388, 891)),
 ]
 
 
@@ -185,14 +185,20 @@ def test_mac_find_prefers_exact_then_substring(monkeypatch):
         hc._mac_find("Other_AVD", exact=False)
 
 
-def test_mac_capture_trims_a_title_bar_to_the_phone_shape(monkeypatch):
+def test_mac_capture_keeps_only_the_phone_screen(monkeypatch):
     from io import BytesIO
 
     from PIL import Image
 
-    monkeypatch.setattr(hc, "_mac_find", lambda title, exact: (22, title))
-    for size, want in (((830, 1844 + 56), (830, 1844)), ((830, 1844), (830, 1844))):
-        monkeypatch.setattr(hc, "_screencapture", lambda wid, name, size=size: (Image.new("RGB", size), b""))
+    # window 388x891 pt = 29 pt title bar + 388x862 phone; the side toolbar adds 54 pt on the right
+    cases = [
+        ((388, 891), (442, 891), (388, 862)),  # 1x display, toolbar in the capture
+        ((388, 891), (884, 1782), (776, 1724)),  # Retina, toolbar in the capture
+        ((388, 862), (388, 862), (388, 862)),  # no title bar, no toolbar
+    ]
+    for window, captured, want in cases:
+        monkeypatch.setattr(hc, "_mac_find", lambda title, exact, window=window: (22, title, window))
+        monkeypatch.setattr(hc, "_screencapture", lambda wid, name, size=captured: (Image.new("RGB", size), b""))
         assert Image.open(BytesIO(hc._window_png_mac("x"))).size == want
 
 
@@ -203,3 +209,12 @@ def test_mac_clipboard_round_trip():
     hc.to_clipboard("okay i need the story behind this photo — really")
     assert subprocess.run(["pbpaste"], capture_output=True, env={**os.environ, "LANG": "en_US.UTF-8"}).stdout.decode() \
         == "okay i need the story behind this photo — really"
+
+
+def test_first_json_ignores_words_around_the_object():
+    from hinge_capture import first_json
+
+    assert first_json('{"people": 1, "comment": "hi"}') == {"people": 1, "comment": "hi"}
+    assert first_json('```json\n{"people": 2, "comment": "a {b}"}\n```') == {"people": 2, "comment": "a {b}"}
+    assert first_json('{"people": 1, "comment": "x"}\n\nI picked this one because...') == {"people": 1, "comment": "x"}
+    assert first_json('Here it is: {"people": 1, "comment": "y"}') == {"people": 1, "comment": "y"}
