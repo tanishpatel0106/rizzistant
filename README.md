@@ -1,8 +1,10 @@
 <p align="center">
-  <img src="docs/assets/header.gif" alt="hinge-automation" width="100%">
+  <img src="docs/assets/app.jpg" alt="Cold Open asking whether to like a profile, with the phone on the left" width="100%">
 </p>
 
-# hinge-automation
+# Cold Open
+
+*In TV, a cold open is the scene that hooks you before the titles. This one's for first lines.*
 
 A Hinge helper that runs Hinge in the Android emulator on your Mac (or Windows PC). It
 scrolls each profile the way a person would, picks a photo and sends a like,
@@ -17,7 +19,7 @@ scanning profile...
 stopped here, 2 photo(s) on screen. like one? [y/n/q] y
 comment: 'okay i need the story behind this photo' - enter to keep, type a new one, or - for none:
 liking the on-screen photo: 'okay i need the story behind this photo'
-sent (1/5 today), saved to ~/hinge-automation/people/2026-09-28_231502
+sent (1/5 today), saved to ~/cold-open/people/2026-09-28_231502
 scanning profile...
 stopped here, 1 photo(s) on screen. like one? [y/n/q] q
 ```
@@ -44,7 +46,7 @@ stopped here, 1 photo(s) on screen. like one? [y/n/q] q
   per-character rhythm. See [docs/anti-bot.md](docs/anti-bot.md).
 - **Reads the screen from outside the phone.** Hinge blocks in-device
   screenshots, so every image, including the one sent to the vision model, is
-  taken from the emulator window on your desktop.
+  the emulator's own copy of its display, taken on your computer.
 - **Never spends money.** Roses, Boosts and subscriptions are never tapped.
 - **Stops instead of guessing.** Every step is checked against a fresh
   screenshot. On an unexpected screen it stops before the next tap.
@@ -56,7 +58,7 @@ stopped here, 1 photo(s) on screen. like one? [y/n/q] q
 The tool finds buttons from pixels, so it is tuned to one setup:
 
 - macOS 14+ on Apple Silicon (or Windows 11)
-- Android Studio emulator, **Medium Phone** (1080x2400), **API 35 Google Play** image (arm64-v8a on a Mac)
+- Android emulator (from Android Studio, or `./run-hinge.sh --setup` without it), **Medium Phone** (1080x2400), **API 35 Google Play** image (arm64-v8a on a Mac)
 - Hinge 10.4.0, English, light theme
 - Python 3.11+ with [uv](https://docs.astral.sh/uv/); Node.js 22.5+ for the MCP server
 - For vision comments: the `claude` CLI signed in, or an Anthropic or OpenAI API key
@@ -67,24 +69,25 @@ Other screens or Hinge versions may need re-tuning. See
 ## Quick start
 
 ```bash
-git clone https://github.com/CandyButcher27/hinge-automation.git
-cd hinge-automation
+git clone https://github.com/tanishpatel0106/cold-open.git
+cd cold-open
 brew install uv            # or: pip install uv
 uv sync
 cp .env.example .env       # optional: pick the vision model provider
 
-./run-hinge.sh             # boot the emulator (create the AVD in Android Studio first)
+brew install --cask temurin android-commandlinetools
+./run-hinge.sh --setup     # first time: download the emulator and create the AVD (no Android Studio needed)
+./run-hinge.sh             # boot the emulator
 ./run-hinge.sh --install   # first time: install Hinge from the Play Store, then sign in
 
+cd web && npm install && npm run build && cd ..   # first time: build the web page
 uv run python tools/ui.py  # opens the web front end
 ```
 
 On Windows use `.\run-hinge.ps1` and `.\run-hinge.ps1 -Install` instead.
 
-On macOS, give your terminal app **Screen & System Audio Recording** permission
-(System Settings > Privacy & Security) so the tools can read the emulator window.
-Keep the emulator window open (it may sit behind other windows, but not
-minimized or on another Space).
+Keep the emulator running. Its window can be covered, minimized or on another
+desktop: the tool reads the screen through the emulator itself.
 Full steps are in [docs/getting-started.md](docs/getting-started.md).
 
 ## Usage
@@ -105,7 +108,8 @@ which is gitignored. Details: [docs/usage.md](docs/usage.md).
 
 ```
 .
-├── tools/              hinge.py (emulator driver), ui.py + ui.html (web front end), tests
+├── tools/              hinge.py (emulator driver), ui.py (web server), tests
+├── web/                React page for ui.py: live screen, AI settings and check, run controls
 ├── capture/            vision model calls, window capture, opener hotkey
 ├── dating-assistant/   MCP server (TypeScript) over the shared SQLite database
 ├── docs/               documentation
@@ -139,6 +143,12 @@ cd dating-assistant && npm test
 ```
 
 No test touches the network, a model or the emulator.
+
+## Credits
+
+Cold Open is built on [hinge-automation](https://github.com/CandyButcher27/hinge-automation) by CandyButcher27.
+It adds a new web app, macOS support, a check that a photo shows only one person, and AI settings and tests.
+The page uses components from [Aceternity UI](https://ui.aceternity.com).
 
 ## License
 

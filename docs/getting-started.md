@@ -26,8 +26,8 @@ mirrored phone; see [capture.md](capture.md).
 ## 1. Install the tools
 
 ```bash
-git clone https://github.com/CandyButcher27/hinge-automation.git
-cd hinge-automation
+git clone https://github.com/tanishpatel0106/cold-open.git
+cd cold-open
 brew install uv        # or: pip install uv
 uv sync
 ```
@@ -44,6 +44,23 @@ cd ..
 ```
 
 ## 2. Create the emulator
+
+### macOS without Android Studio
+
+The tools only need the Android emulator, not the IDE. On a Mac,
+`run-hinge.sh --setup` installs just that:
+
+```bash
+brew install --cask temurin android-commandlinetools   # Java + Google's sdkmanager
+./run-hinge.sh --setup
+```
+
+It asks you to accept Google's SDK licences, downloads adb, the emulator and
+the API 35 Google Play image into `~/Library/Android/sdk` (about 2 GB), and
+creates the `Medium_Phone_API_35` virtual device (1080x2400, 420 dpi). Running
+it again skips anything already there. Then go to step 3.
+
+### With Android Studio
 
 1. Install [Android Studio](https://developer.android.com/studio).
 2. Open **Device Manager** and create a virtual device:
@@ -94,12 +111,13 @@ on first boot. `hinge.py` reads that file to connect.
 
 ### macOS permissions
 
-The tools read the phone screen from the emulator window, so macOS must allow
-it. In **System Settings > Privacy & Security**, add the app you run the tools
-from (Terminal, iTerm, VS Code, ...):
+`hinge.py` and `ui.py` read the screen through the emulator itself and need
+no macOS permission. The capture tool reads a window, so for it add the app you
+run it from (Terminal, iTerm, VS Code, ...) in **System Settings > Privacy &
+Security**:
 
-- **Screen & System Audio Recording**: required for `hinge.py`, `ui.py` and
-  the capture tool. Restart that app after granting it.
+- **Screen & System Audio Recording**: the capture tool, and the fallback if
+  the emulator's own screenshot ever fails. Restart that app after granting it.
 - **Accessibility** and **Input Monitoring**: only for the capture hotkey.
 
 `uv run python capture/hinge_capture.py --list-windows` should then list
@@ -118,12 +136,16 @@ To use an API instead, set `HINGE_PROVIDER` and the matching key there.
 ## 5. Run
 
 ```bash
+cd web && npm install && npm run build && cd ..   # first time: build the page
 uv run python tools/ui.py                  # web front end
 uv run python tools/hinge.py run --cap 1   # or the terminal
 ```
 
-Keep the emulator window open. Other windows may cover it, but do not minimize
-it: the tool reads the screen from that window. In the
+On the page, open **Settings** and press **Test the AI** before the first run.
+"AI is working" with a sample comment means comments will come from the model.
+
+Keep the emulator running. Its window may be covered, minimized or on another
+desktop: the tool asks the emulator for each screenshot. In the
 default ask mode you answer `y`, `n` or `q` for each profile. See
 [usage.md](usage.md) for every mode and flag.
 

@@ -1,0 +1,91 @@
+@import "tailwindcss";
+@import "@fontsource-variable/gabarito";
+@import "@fontsource-variable/instrument-sans";
+
+/* Panel side of the page. The stage has its own colours, one per mood, in Stage.tsx. */
+:root {
+  --page: #f4f6fb;
+  --panel: #ffffff;
+  --ink: #141b30;
+  --soft: #56607a;
+  --line: #dbe0ec;
+  --action: #2447e0;
+  --on-action: #ffffff;
+  --ask: #ff4d6d;
+  --on-ask: #2b0710;
+  --sent: #0e7c5a;
+  --bad: #b3122f;
+  --wait: #8a5a00;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0c1020;
+    --panel: #151b30;
+    --ink: #eef1fb;
+    --soft: #a3adc8;
+    --line: #2a3350;
+    --action: #8ea2ff;
+    --on-action: #0c1020;
+    --sent: #4ccf9f;
+    --bad: #ff8a9c;
+    --wait: #f0c060;
+  }
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-panel: var(--panel);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-line: var(--line);
+  --color-action: var(--action);
+  --color-on-action: var(--on-action);
+  --color-ask: var(--ask);
+  --color-on-ask: var(--on-ask);
+  --color-sent: var(--sent);
+  --color-bad: var(--bad);
+  --color-wait: var(--wait);
+  --font-sans: "Instrument Sans Variable", system-ui, sans-serif;
+  --font-display: "Gabarito Variable", "Instrument Sans Variable", system-ui, sans-serif;
+}
+
+@layer base {
+  body {
+    background: var(--page);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    line-height: 1.5;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    line-height: 1.1;
+    text-wrap: balance;
+  }
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--action);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-line bg-panel px-5 py-2 font-semibold transition-colors hover:border-ink disabled:opacity-50 disabled:hover:border-line;
+  }
+  .btn-main {
+    @apply border-transparent bg-action text-on-action hover:border-transparent hover:brightness-110 disabled:hover:brightness-100;
+  }
+  .btn-ask {
+    @apply border-transparent bg-ask text-on-ask hover:border-transparent hover:brightness-105;
+  }
+  .field {
+    @apply w-full rounded-xl border border-line bg-panel px-4 py-2.5 text-base outline-none focus:border-action disabled:opacity-60;
+  }
+}

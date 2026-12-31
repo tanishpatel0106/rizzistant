@@ -24,14 +24,17 @@ again.
 
 ## The screen preview is blank or the run cannot find the window
 
-The emulator window is minimized, or its title does not match `HINGE_AVD`.
-Restore the window; other windows may cover it, but it must not be minimized.
+The emulator is not running, or its console is on another port (set
+`HINGE_CONSOLE_PORT`). The window fallback also needs the window title to match
+`HINGE_AVD` and the window not minimized (on macOS, on the current desktop).
 
 ## Emulator
 
 | Symptom | Fix |
 | --- | --- |
 | Hinge renders fully black | Start the emulator with `-gpu swiftshader_indirect` (`run-hinge.ps1` does this; on macOS run `HINGE_GPU=swiftshader_indirect ./run-hinge.sh`) |
+| macOS: `--setup` says `sdkmanager not found` or `no Java found` | `brew install --cask temurin android-commandlinetools`, then open a new terminal |
+| macOS: `not found: .../platform-tools/adb` | Run `./run-hinge.sh --setup`, or point `--sdk-root` / `ANDROID_HOME` at your SDK |
 | macOS: `Screen Recording is not allowed for this process` | Grant it to your terminal app in System Settings > Privacy & Security > Screen & System Audio Recording, then restart that app |
 | macOS: `no window titled 'Android Emulator - ...'` | The emulator is running inside Android Studio's Running Devices panel. Close it there and boot with `./run-hinge.sh` |
 | macOS: `window ... is not on screen` | The emulator is minimized or on another Space; bring it to the current desktop |
@@ -57,8 +60,10 @@ Restore the window; other windows may cover it, but it must not be minimized.
 | --- | --- |
 | `vision model failed (...); using a line from prompts.txt` | The model call failed and the like went out with a list line. Check the provider and key in `.env`, or that `claude` works in a terminal |
 | `set ANTHROPIC_API_KEY or OPENAI_API_KEY, or install the claude CLI` on start | `--model` found no provider. Set one in `.env` |
-| Page shows "Emulator window not found" | Start the emulator; check `HINGE_AVD` matches its name |
-| `OSError: [WinError 10048]` when starting `ui.py` | Port 8765 is in use. Pass `--port 9000` |
+| Page shows "The phone is off" | Start the emulator with `./run-hinge.sh`; check `HINGE_AVD` matches its name |
+| Page says "The web app is not built yet" | Run `npm install && npm run build` in `web/`, then reload |
+| **Test the AI** shows "AI isn't answering" | The error under it is the provider's. For Claude CLI run `claude` in a terminal to check the login; for an API, re-enter the key |
+| `Address already in use` / `OSError: [WinError 10048]` when starting `ui.py` | Port 8765 is in use, or was just freed and is still closing. Pass `--port 9000` or wait 30 s |
 
 ## After a Hinge update
 

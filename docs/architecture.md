@@ -5,7 +5,8 @@
 | Path | Language | Role |
 | --- | --- | --- |
 | `tools/hinge.py` | Python | Drives the emulator: scrolls, finds photos, types comments, sends likes |
-| `tools/ui.py`, `tools/ui.html` | Python, HTML | Local web front end: live screen, settings, y/n/q, comment editor, log |
+| `tools/ui.py` | Python | Local web server: runs `run()`, AI settings and check, serves `web/dist` |
+| `web/` | TypeScript, React | The page: live phone, Now, Settings and My lines views |
 | `capture/hinge_capture.py` | Python | Window capture, `.env` loading, vision model calls, and the opener hotkey |
 | `dating-assistant/` | TypeScript | Local MCP server over the shared SQLite database |
 | `run-hinge.sh` | Bash | macOS: boots the emulator, installs Hinge, starts the hotkey |
@@ -38,21 +39,32 @@ database.
 server supplies its own: `ask` publishes the pending question and blocks until
 the page posts an answer, `say` appends to the log the page polls, and
 `stopped` reads the Stop flag. The page polls `/state` and `/frame.png`; the
-frame is the same host-side window grab the tool uses.
+frame is the same host-side screenshot the tool uses.
+
+`GET /ai` and `POST /ai` read and change the provider, model names and API keys
+(stored in `.env`, keys returned masked). `POST /ai/check` sends a drawn test
+picture through `photo_comment()`. `ui.py` also wraps the `photo_comment` that
+`hinge.py` calls, so each comment a run writes updates the same AI status in
+`/state`.
 
 ## Reading the screen
 
 Hinge sets `FLAG_SECURE`, so `adb exec-out screencap` returns black frames and
-the UI exposes no text to `uiautomator`. The only source is the pixels of the
-emulator window on the host.
+the UI exposes no text to `uiautomator`. The only source is the display as the
+emulator draws it on the host.
 
-`screen()` finds the window titled `Android Emulator - <AVD>:<port>` and
-captures it in `window_png()`. On macOS it looks the window up with
-`CGWindowListCopyWindowInfo` and runs `screencapture -l <window id>`, trimming
-any title bar so the image keeps the phone's 1080:2400 shape. On Windows it
-asks Windows to render the client area into memory (`PrintWindow` with
-`PW_RENDERFULLCONTENT`). Both work while other windows cover the emulator; they
-fail when it is minimized (or, on macOS, on another Space). `frame()` scales every grab
+`screen()` asks the emulator for it in `console_png()`: `screenrecord screenshot
+<dir>` on a second console connection (kept apart from the one that sends
+input) writes a 1080x2400 PNG of the display in about 50 ms. The emulator takes
+it outside Android, so `FLAG_SECURE` does not black it out, and it works whether
+the window is covered, minimized or on another desktop.
+
+If the console screenshot fails, `screen()` falls back to the window titled
+`Android Emulator - <AVD>:<port>` (`window_png()`; force this with
+`HINGE_CAPTURE=window`). On macOS that is `screencapture -l <window id>`, cropped
+to the window's own bounds (dropping the side toolbar) and its title bar; on
+Windows, `PrintWindow` with `PW_RENDERFULLCONTENT`. The window must not be
+minimized, and on macOS it must be on the current desktop. `frame()` scales every grab
 to 415x923 so all pixel checks work at one scale, whatever the window size.
 Device coordinates are frame coordinates times about 2.6 (`SX`, `SY`).
 
@@ -108,6 +120,8 @@ rewind to top ─► scroll (random depth, or whole profile with --full)
             n ─► tap Skip ─► wait for a different profile screen
             q ─► exit
             y ─► pick photo ─► scroll to it
+                 ─► solo rule: vision model counts the people; not 1 ─► next photo
+                    (after 4, or none left ─► tap Skip)
                  ─► comment: list line, vision model (--model) or none
                  ─► ask mode: keep, replace or drop it
                  ─► tap heart

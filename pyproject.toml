@@ -1,5 +1,5 @@
 [project]
-name = "hinge-automation"
+name = "cold-open"
 version = "0.1.0"
 description = "Human-in-the-loop Hinge helper that drives an Android emulator"
 requires-python = ">=3.11"
