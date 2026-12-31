@@ -1,10 +1,10 @@
 <p align="center">
-  <img src="docs/assets/app.jpg" alt="Cold Open asking whether to like a profile, with the phone on the left" width="100%">
+  <img src="docs/assets/app.jpg" alt="Rizzistant asking whether to like a profile, with the phone on the left" width="100%">
 </p>
 
-# Cold Open
+# Rizzistant
 
-*In TV, a cold open is the scene that hooks you before the titles. This one's for first lines.*
+*Your wingman, minus the bar tab.*
 
 A Hinge helper that runs Hinge in the Android emulator on your Mac (or Windows PC). It
 scrolls each profile the way a person would, picks a photo and sends a like,
@@ -19,7 +19,7 @@ scanning profile...
 stopped here, 2 photo(s) on screen. like one? [y/n/q] y
 comment: 'okay i need the story behind this photo' - enter to keep, type a new one, or - for none:
 liking the on-screen photo: 'okay i need the story behind this photo'
-sent (1/5 today), saved to ~/cold-open/people/2026-09-28_231502
+sent (1/5 today), saved to ~/rizzistant/people/2026-09-28_231502
 scanning profile...
 stopped here, 1 photo(s) on screen. like one? [y/n/q] q
 ```
@@ -69,8 +69,8 @@ Other screens or Hinge versions may need re-tuning. See
 ## Quick start
 
 ```bash
-git clone https://github.com/tanishpatel0106/cold-open.git
-cd cold-open
+git clone https://github.com/tanishpatel0106/rizzistant.git
+cd rizzistant
 brew install uv            # or: pip install uv
 uv sync
 cp .env.example .env       # optional: pick the vision model provider
@@ -146,7 +146,7 @@ No test touches the network, a model or the emulator.
 
 ## Credits
 
-Cold Open is built on [hinge-automation](https://github.com/CandyButcher27/hinge-automation) by CandyButcher27.
+Rizzistant is built on [hinge-automation](https://github.com/CandyButcher27/hinge-automation) by CandyButcher27.
 It adds a new web app, macOS support, a check that a photo shows only one person, and AI settings and tests.
 The page uses components from [Aceternity UI](https://ui.aceternity.com).
 

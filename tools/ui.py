@@ -22,7 +22,7 @@ import hinge_capture as hc
 CLASSIC = Path(__file__).with_name("ui.html")
 WEB = Path(__file__).resolve().parent.parent / "web" / "dist"
 ENV = Path(__file__).resolve().parent.parent / ".env"
-NOT_BUILT = b"""<!doctype html><meta charset="utf-8"><title>Cold Open</title>
+NOT_BUILT = b"""<!doctype html><meta charset="utf-8"><title>Rizzistant</title>
 <body style="font:15px system-ui;max-width:34em;margin:4em auto;line-height:1.5">
 <h1>The web app is not built yet</h1>
 <p>Build it once (Node 22.5+), then reload this page:</p>

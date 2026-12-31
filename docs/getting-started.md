@@ -26,8 +26,8 @@ mirrored phone; see [capture.md](capture.md).
 ## 1. Install the tools
 
 ```bash
-git clone https://github.com/tanishpatel0106/cold-open.git
-cd cold-open
+git clone https://github.com/tanishpatel0106/rizzistant.git
+cd rizzistant
 brew install uv        # or: pip install uv
 uv sync
 ```

@@ -51,7 +51,7 @@ built `dist/index.js`:
     "dating-assistant": {
       "command": "node",
       "args": [
-        "C:\\path\\to\\cold-open\\dating-assistant\\dist\\index.js"
+        "C:\\path\\to\\rizzistant\\dating-assistant\\dist\\index.js"
       ]
     }
   }

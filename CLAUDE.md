@@ -4,7 +4,7 @@ Operating rules for Claude Code in this repo.
 
 ## What this is
 
-Cold Open, a Hinge helper. Hinge runs in an Android emulator on a macOS host (Windows still works). `tools/hinge.py` scrolls profiles
+Rizzistant, a Hinge helper. Hinge runs in an Android emulator on a macOS host (Windows still works). `tools/hinge.py` scrolls profiles
 and sends likes through the emulator console: in ask mode (default) only after the user answers y for
 that profile, in `--auto` mode without asking. Both stop at the daily cap. `tools/ui.py` is a local web
 front end for the same loop. The `capture/` tool and `dating-assistant/` MCP server share one SQLite DB.
